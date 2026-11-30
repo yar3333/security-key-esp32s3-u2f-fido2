@@ -1,0 +1,94 @@
+NOTICE — code origin and third-party components
+===================================================
+
+The licence of this project's code is MIT (file LICENSE), (c) 2026 Yaroslav Sivakov.
+Files we wrote carry the SPDX header `SPDX-License-Identifier: MIT`.
+Below is everything that belongs to other rights holders, and why it is compatible with MIT.
+
+
+1. Transcription of protocol constants (BSD-3-Clause)
+-----------------------------------------------------
+
+`include/u2f_hid_protocol.h` — the U2FHID framing constants (byte offsets, command codes, error
+numbers) were carried over from `u2f_hid.h` of the google/u2f-ref-code repository
+(u2f-tests/HID/u2f_hid.h) rather than written from memory, so that the testing host sees the same
+values as the reference. The source file (`u2f_hid.h`) is distributed under BSD-3-Clause, and the
+google/u2f-ref-code repository is marked BSD-3-Clause according to the GitHub API (checked
+2026-11-11):
+
+    Copyright 2014, Google Inc. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+        * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+        * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+        * Neither the name of Google Inc. nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+What is transcribed are the numbers and their meaning (the FIDO U2F HID 1.2 specification is what
+defines them), not the wording of the original file; the notice above is there because BSD-3 requires
+the copyright notice to be kept when redistributing.
+
+The specification texts (FIDO U2F HID 1.2, FIDO U2F Raw Message Formats 1.2) are normative documents,
+not code; this project refers to them and they are not covered by the LICENSE above.
+
+
+2. Components our code only links against
+-----------------------------------------
+
+They are not included in this project's text and stay under their own licences; our code is MIT.
+
+| Component                          | Licence   | How it is used                                     |
+| ---------------------------------- | --------- | -------------------------------------------------- |
+| Arduino core for ESP32 (3.3.12)    | LGPL-2.1  | API calls (`USB.h`, `USBHID.h`, `Serial`, `millis`) |
+| TinyUSB (inside the core)          | MIT       | the `TUD_HID_REPORT_DESC_FIDO_U2F` macro, the HID class |
+| ESP-IDF (freertos, esp_hw_support) | Apache-2.0| `esp_random()` (M3 entropy), `nvs.h` (keys and counter), `uxTaskGetStackHighWaterMark` |
+| micro-ecc (vendored: `lib/micro-ecc`) | BSD-2-Clause | ECDSA P-256: `uECC_make_key`, `uECC_sign_deterministic`, `uECC_verify` |
+
+On the core's LGPL-2.1: it is not statically embedded into our text, but a firmware image is a
+statically linked binary, so publishing a binary means attaching the core's sources and allowing
+relinking (the standard state of a PlatformIO build: `framework-arduinoespressif32` is available
+exactly that way).
+
+
+3. What is not in this project — and must not be
+------------------------------------------------
+
+Copying from projects under a licence incompatible with MIT was a deliberate exclusion (the full
+survey with licences is in RELATED_WORK.md):
+
+- `polhenarejos/pico-fido`, `pico-keys-sdk`, `Escape2snap/esp32-fido2`,
+  `4noha/diy-fido-key` — **AGPL-3.0**: derived code would have to become AGPL;
+- `jocover/esp32_u2f` — **GPL-3.0**;
+- `dkyazzentwatwa/esp32-key` — **no licence**, i.e. "all rights reserved".
+
+Those repositories were read as a reference ("what works on ESP32-S3 at all", which flags are needed)
+— reading is legal, copying the expression is not. The one file where such reading could have left a
+trace: the compile probe `src/usb_hid_probe.cpp` (M0b) was written after the structure of `esp32-key`
+— a `USBHIDDevice` class → `addDevice()` → `begin()` → `USB.begin()`. At M1 that file was deleted, and
+`src/u2f_backend_esp32.cpp` was written in its place, referencing only the core: the call order, the
+`SendReport()` timeouts and the calling context of `_onOutput()` are argued from specific places in the
+installed core headers and sources (`cores/esp32/USB.cpp`, `cores/esp32/esp32-hal-tinyusb.c`,
+`cores/esp32/main.cpp`, `libraries/USB/src/USBHID.{h,cpp}`) — the references are in the file's comments.
+What would still match `esp32-key` even if written independently (this is the shape of the core's public
+API, and there is hardly another way to write it) is stated openly, and before publication that file is
+worth comparing against the other text separately — a reasonable belt-and-braces for exactly this file.

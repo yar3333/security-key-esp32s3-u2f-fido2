@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Yaroslav Sivakov
+# Конфигурация единственного артефакта — bootloader.bin. Имена опций взяты из дерева ESP-IDF
+# v5.5.5 (components/bootloader/Kconfig.projbuild, components/esptool_py/Kconfig.projbuild,
+# components/esp_psram/esp32s3/Kconfig.spiram), а не из памяти.
+
+
+# ЦЕЛЬ
+
+CONFIG_IDF_TARGET="esp32s3"
+
+
+# ПАМЯТЬ
+
+# Должна совпасть с прошивкой Arduino, иначе плата не стартует: 16 МБ flash QIO @ 80 МГц и
+# 8 МБ октальной PSRAM (N16R8). PSRAM инициализирует загрузчик, приложение её только
+# использует, поэтому снятый CONFIG_SPIRAM отнял бы у прошивки 8 МБ.
+# Совпадение с platformio.ini: board_build.flash_mode = qio, f_flash = 80000000L,
+# board_build.arduino.memory_type = qio_opi.
+
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+
+# SECURE BOOT v2 (RSA)
+
+CONFIG_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_V2_ENABLED=y
+
+# Образ не подписывается на сборке: он secure-padded (размер кратен 4 КБ), а подпись накладывает
+# sign_secure_boot.py уже в сборке PlatformIO — один контур, один ключ, одна точка, где ключ
+# вообще упоминается (Kconfig.projbuild:707: «unsigned app/partition data will be built. They
+# must be signed manually using espsecure.py»).
+
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n
+
+
+# РАЗМЕР
+
+# Партиция под загрузчик кончается на 0x8000: смещение таблицы разделов зашито в предсобранных
+# библиотеках ядра (framework-arduinoespressif32-esp32s3-libs\qio_opi\include\sdkconfig.h:474 —
+# CONFIG_PARTITION_TABLE_OFFSET 0x8000), поэтому сдвинуть её, не пересобирая ядро, нельзя.
+#
+# Настоящий лимит файла — 28672 Б, а не 32768: рантайм считает размер как
+# ALIGN_UP(end,4096) + sizeof(ets_secure_boot_signature_t), а сектор подписи равен 4096 Б
+# (esp_image_format.c:1015-1033 и статический ассерт в esp_rom/esp32s3/rom/secure_boot.h:83).
+# check_sizes.py про сектор подписи не знает и пропускает файл в 32768 Б, который на плате
+# зацикливается с «Image length 36864 doesn't fit in partition length 32768».
+#
+# Измеренная лестница по уровню лога (содержимое, без padding): INFO 36921 -> WARN 32221 ->
+# ERROR 31341 -> NONE 23237. WARN и ERROR дают файл 32768 Б, который не грузится; NONE даёт 24576 Б
+# и запас 4 КиБ. Других крупных резервов нет: самый большой символ загрузчика —
+# esp_secure_boot_verify_sbv2_signature_block (1011 Б), остальное по 200–600 Б.
+#
+# То есть загрузчик остаётся без собственных логов. Включать Secure Boot поэтому будем не по его
+# сообщениям, а по espefuse summary и поведению платы (порядок шагов — в журнале проекта, ступень 6).
+# Для сравнения: загрузчик ядра держит CONFIG_BOOTLOADER_LOG_LEVEL = 1, то есть ERROR
+# (в IDF 5.5 FATAL из esp_log_level_t убрали), и он меньше, потому что Secure Boot в нём нет.
+
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+
+# XMC-флешей на плате нет (в ядре этот пункт включён, и его код ест место).
+CONFIG_BOOTLOADER_FLASH_XMC_SUPPORT=n
+
+
+# ЧТО ЗАГРУЗЧИК ЖЖЁТ САМ ПРИ ПЕРВОМ ВКЛЮЧЕНИИ (esp32s3/secure_boot_secure_features.c) — и почему
+# эти пункты оставлены как есть:
+#
+# DIS_USB_JTAG + HARD_DIS_JTAG + SOFT_DIS_JTAG пишутся, пока не задан
+# CONFIG_SECURE_BOOT_ALLOW_JTAG. Снимать ALLOW_JTAG не будем: JTAG читает память, а весь смысл
+# сожжённого HMAC_UP-ключа в том, чтобы его нельзя было считать. Что именно отключает
+# DIS_USB_JTAG, в таблице eFuse сказано так: «disable function of usb switch to jtag in module of
+# usb device» — это мост OTG->JTAG, а не USB-устройство; HID-транспорт ключа живёт на
+# USB-устройстве. Проверено не было, поэтому перед SECURE_BOOT_EN этот бит поджигается отдельно
+# и HID перечисляется заново (журнал проекта, план ступени 6).
+#
+# CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE и CONFIG_SECURE_DISABLE_ROM_DL_MODE намеренно НЕ
+# выставлены: с любым из них плата перестаёт перепрошиваться по UART, а стенд именно так и
+# перепрошивается. Загрузчик напечатает «UART ROM Download mode kept enabled - SECURITY
+# COMPROMISED» — для отладочной платы это осознанный выбор, для серии пункт пересматривается.
+#
+# CONFIG_SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS не выставлен: вместе с SECURE_BOOT_EN загрузчик сожжёт
+# WR_DIS_RD_DIS, и после этого новые блоки уже нельзя будет закрыть от чтения. Все секретные ключи
+# поэтому горят ДО включения Secure Boot — единственный такой ключ (BLOCK_KEY0) уже сожжён
+# 2026-11-19.
