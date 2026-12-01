@@ -50,9 +50,10 @@ board has it off and you do not have to do anything.
 | [RELATED_WORK.md](RELATED_WORK.md) | survey of finished ESP32-S3 projects and the licence fork             |
 | [HISTORY.md](HISTORY.md)           | milestones, the decisions behind them, and what was wrong before it was right |
 
-Language: the documents are in English; **source comments and `doc/spec/` are still Russian** and an English
-pass over them is planned. The browser probe page prints Russian UI strings, and its runner matches those
-strings, so those two files move together.
+Language: everything here is English — the documents, the firmware sources (`src/`, `include/`), the
+tests and the scripts. In `doc/spec/` the block quotes stay verbatim from FIDO CTAP 2.1: only the
+connective prose around them is ours. The browser probe page and its runner match each other on the
+word `OK` in the page output, so those two files move together.
 
 ## What is deliberately missing
 

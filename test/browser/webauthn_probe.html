@@ -46,28 +46,29 @@
 </style>
 <h1>security_key-esp &mdash; WebAuthn probe</h1>
 <p class="cap">
-  Кнопки ниже вызывают реальный вызов WebAuthn. Держи палец на площадке TTP223, когда появится
-  системное окно «прикоснитесь к ключу». Порядок важен, пока <code>rk</code> снят: сначала
-  <b>Register</b>, потом <b>Assert</b> — без записи на токене утверждать нечем, пока страница не
-  получила credential от регистрации и не вернула его в <code>allowCredentials</code>. С
-  <code>rk</code> запись остаётся на плате, и <b>Assert</b> с пустым списком работает сам по себе,
-  хоть с другой страницы.
+  The buttons below issue a real WebAuthn call. Keep a finger on the TTP223 pad when the system asks
+  to touch the key. Order matters while <code>rk</code> is off: <b>Register</b> first, then
+  <b>Assert</b> — with nothing recorded on the token there is nothing to assert with, until this page
+  has received a credential from the registration and handed it back in
+  <code>allowCredentials</code>. With <code>rk</code> the record stays on the board, so <b>Assert</b>
+  with an empty list works on its own, even from another page.
 </p>
 <label>
   <input type="checkbox" id="direct">
-  запросить <code>attestation: 'direct'</code> — без этого платформа вернёт
-  <code>fmt: "none"</code> с обнулённым AAGUID, и fido-u2f мы не проверим
+  request <code>attestation: 'direct'</code> — without it the platform returns
+  <code>fmt: "none"</code> with a zeroed AAGUID, and there is no fido-u2f left to check
 </label>
 <label>
   <input type="checkbox" id="rk">
-  <b>Register</b>: попросить resident-запись (<code>residentKey: 'required'</code>) — у токена с 6.2.
-  Отмеченное оставляет credential на плате после закрытия страницы
+  <b>Register</b>: ask for a resident record (<code>residentKey: 'required'</code>) — supported by the
+  token since 6.2. Checked, it leaves the credential on the board after the page closes
 </label>
 <label>
   <input type="checkbox" id="emptyAllow">
-  <b>Assert</b> без <code>allowCredentials</code> — пусть токен сам ищет по <code>rp.id</code>
-  (у нас с 6.3). Со списком проверяется обёрнутая ручка, без списка — перебор своих записей: это
-  разные пути в прошивке, и только второй находит то, что эта страница не регистрировала
+  <b>Assert</b> without <code>allowCredentials</code> — let the token search by <code>rp.id</code>
+  itself (ours since 6.3). With a list the check covers a wrapped server-side handle; without one it
+  walks its own records: different paths through the firmware, and only the second finds what this
+  page never registered
 </label>
 <br>
 <label>
@@ -76,38 +77,40 @@
     <option value="discouraged" selected>discouraged</option>
     <option value="preferred">preferred</option>
     <option value="required">required</option>
-    <option value="">не передавать</option>
+    <option value="">do not send</option>
   </select>
-  — что платформа положит в <code>uv</code> на проводе, страница не видит: решение принимает Windows
-  WebAuthN под ней. Видно только в логе прошивки (<code>-DU2F_DEBUG=1</code>, строки вида
-  <code>ctap2 mc option uv=false</code>)
+  — what the platform puts into <code>uv</code> on the wire is invisible to the page: the Windows
+  WebAuthN stack underneath decides it. It shows only in the firmware log
+  (<code>-DU2F_DEBUG=1</code>, lines like <code>ctap2 mc option uv=false</code>)
 </label>
 <label>
   <code>credProtect</code>:
   <select id="cp">
-    <option value="" selected>не передавать</option>
+    <option value="" selected>do not send</option>
     <option value="userVerificationOptional">userVerificationOptional (1)</option>
     <option value="userVerificationOptionalWithCredentialIDList">
       userVerificationOptionalWithCredentialIDList (2)</option>
     <option value="userVerificationRequired">userVerificationRequired (3)</option>
   </select>
   <input type="checkbox" id="cpNested" checked>
-  вложенной формой
-  — измерено 2026-11-19 на этом же стенде (Edge под Playwright, журнал проекта): **обе формы
-  доходят до токена**. CTAP 2.1 в IDL-индексе кладёт <code>credentialProtectionPolicy</code> плоским
-  членом <code>AuthenticationExtensionsClientInputs</code>, браузеры знают и вложенную
-  (<code>{credProtect: {...}}</code>). Галку оставили не ради достижимости, а потому что вокруг форм
-  Windows ведёт себя по-разному: плоскую она проверяет сама и на части комбинаций отвечает
-  <code>NotSupportedError</code>, не доходя до ключа, вложенную — пропускает, а на уровне 3 отдаёт
-  наружу уровень 2. Прошивка на уровне 3 без <code>rk</code> отвечает <code>0x02</code> — через
-  Windows это недостижимо, она отбивает сама
+  nested form
+  — measured 2026-11-19 on this same bench (Edge under Playwright, the project journal): **both
+  forms reach the token**. CTAP 2.1 in its IDL index puts
+  <code>credentialProtectionPolicy</code> as a flat member of
+  <code>AuthenticationExtensionsClientInputs</code>; browsers know the nested form too
+  (<code>{credProtect: {...}}</code>). The checkbox stayed not for reachability but because around
+  the two forms Windows behaves differently: it validates the flat one itself and answers
+  <code>NotSupportedError</code> on some combinations without reaching the key, while it passes the
+  nested one through and, at level 3, reports level 2 outwards. The firmware answers
+  <code>0x02</code> at level 3 without <code>rk</code> — through Windows that is unreachable, Windows
+  refuses it first
 </label>
 <p>
   <button id="create">1. Register &mdash; navigator.credentials.create</button>
   <button id="get">2. Assert &mdash; navigator.credentials.get</button>
-  <button id="caps">показать возможности</button>
+  <button id="caps">show capabilities</button>
 </p>
-<pre id="out">нажми «показать возможности», потом Register, потом Assert</pre>
+<pre id="out">press "show capabilities", then Register, then Assert</pre>
 <script>
 const out = document.getElementById('out');
 function log(line) {
@@ -126,16 +129,16 @@ document.getElementById('caps').onclick = () => {
   log('navigator.credentials: ' + typeof navigator.credentials);
   log('navigator.sendU2FRequest (legacy U2F API): ' + typeof navigator.sendU2FRequest);
   if (window.PublicKeyCredential) {
-    log('isUserVerifyingPlatformAuthenticatorAvailable: вызван');
+    log('isUserVerifyingPlatformAuthenticatorAvailable: called');
     window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
       .then(v => log('  -> ' + v))
-      .catch(e => log('  -> ошибка ' + e));
-    log('isConditionalMediationAvailable: вызван');
+      .catch(e => log('  -> error ' + e));
+    log('isConditionalMediationAvailable: called');
     window.PublicKeyCredential.isConditionalMediationAvailable()
       .then(v => log('  -> ' + v))
-      .catch(e => log('  -> ошибка ' + e));
+      .catch(e => log('  -> error ' + e));
   } else {
-    log('window.PublicKeyCredential отсутствует');
+    log('window.PublicKeyCredential is missing');
   }
 };
 
@@ -153,7 +156,7 @@ let lastCredential = null;
 // not reaching it, and those two are only told apart by reading the bytes the authenticator sent.
 function describeAuthData(buf, label) {
   if (!(buf instanceof ArrayBuffer) || buf.byteLength < 37) {
-    log('  ' + label + ': нет (' + String(buf) + ')');
+    log('  ' + label + ': absent (' + String(buf) + ')');
     return;
   }
   const b = new Uint8Array(buf);
@@ -176,14 +179,14 @@ function describeAuthData(buf, label) {
     const idLen = (b[53] << 8) | b[54];
     log('  credentialIdLen : ' + idLen + ' B');
     if (buf.byteLength >= 55 + idLen) {
-      // Хвост — это COSE_Key, и только он: 77 B и при rk=true, и без него (замерено 2026-11-18,
-      // прогон A). User entity сюда не дописывается: CTAP отдаёт структуру authData на откуп
-      // WebAuthn L3 §6.1, где она кончается публичным ключом, а сведения об аккаунте едут отдельным
-      // членом ответа GetAssertion (0x03) и в credentialManagement. Значит длина хвоста про
-      // resident-запись не говорит ничего — свидетели она не имеет: журнал прошивки
-      // (ctap2 mc option rk=true) и Assert с пустым allowCredentials.
+      // The tail is a COSE_Key and nothing else: 77 B both with rk=true and without it (measured
+      // 2026-11-18, run A). The user entity is not appended here: CTAP leaves the authData structure
+      // to WebAuthn L3 §6.1, where it ends at the public key, while the account details travel as
+      // their own member of the GetAssertion response (0x03) and in credentialManagement. So the
+      // tail length says nothing about a resident record — it is not evidence of one. The witnesses
+      // are the firmware log (ctap2 mc option rk=true) and an Assert with empty allowCredentials.
       const tail = buf.byteLength - (55 + idLen);
-      log('  после credentialId: ' + tail + ' B — ' + hexOf(b.subarray(55 + idLen)));
+      log('  after credentialId: ' + tail + ' B — ' + hexOf(b.subarray(55 + idLen)));
     }
   }
 }
@@ -280,8 +283,8 @@ function decodeAttestationObject(buf) {
 document.getElementById('get').onclick = () => {
   const emptyAllow = document.getElementById('emptyAllow').checked;
   if (!emptyAllow && !lastCredential) {
-    log('get(): credential ещё не создан — нажми сначала Register или отметь «без '
-        + 'allowCredentials», тогда токен сам поищет по rp.id.');
+    log('get(): no credential yet — press Register first, or tick "without allowCredentials" and '
+        + 'the token will search by rp.id itself.');
     return;
   }
   const uv = document.getElementById('uv').value;
@@ -292,25 +295,25 @@ document.getElementById('get').onclick = () => {
     },
     mediation: 'required',
   };
-  // Пустой список и отсутствие поля для CTAP2 — одно и то же (§6.2 говорит «present and is
-  // non-empty»), поэтому здесь именно отсутствие: пусть на проводе будет ровно тот случай.
+  // An empty list and an absent field are the same thing to CTAP2 (§6.2 says "present and is
+  // non-empty"), so this is deliberately an absence: let exactly that case reach the wire.
   if (!emptyAllow) {
     opts.publicKey.allowCredentials = [{ type: 'public-key', id: lastCredential }];
   }
   if (uv) opts.publicKey.userVerification = uv;
-  log('get(): вызов отправлен (userVerification=' + (uv || 'не передавать')
-      + ', allowCredentials=' + (emptyAllow ? 'пустой' : 'id с регистрации')
-      + '), ждём касание...');
+  log('get(): call sent (userVerification=' + (uv || 'not sent')
+      + ', allowCredentials=' + (emptyAllow ? 'empty' : 'id from the registration')
+      + '), waiting for a touch...');
   const started = performance.now();
   navigator.credentials.get(opts)
     .then(cred => {
-      log('get(): УСПЕХ через ' + Math.round(performance.now() - started) + ' мс');
+      log('get(): OK after ' + Math.round(performance.now() - started) + ' ms');
       log('  id        : ' + (cred.rawId instanceof ArrayBuffer
             ? Array.from(new Uint8Array(cred.rawId)).map(b => b.toString(16).padStart(2, '0')).join('')
             : String(cred.id)));
       log('  type      : ' + cred.type);
       log('  counter   : ' + (cred.response && cred.response.counter));
-      describeAuthData(cred.response && cred.response.authenticatorData, 'authData (утверждение)');
+      describeAuthData(cred.response && cred.response.authenticatorData, 'authData (assertion)');
     })
     .catch(err => log('get(): ' + (err && err.name) + ' — ' + (err && err.message)));
 };
@@ -339,20 +342,21 @@ document.getElementById('create').onclick = () => {
     },
     mediation: 'required',
   };
-  // «не передавать» — это ровно отсутствие поля, а не 'discouraged'. Платформа тогда подставляет
-  // своё, и на проводе может оказаться что угодно; для CTAP2 «uv отсутствует» и «uv = false» —
-  // разные запросы (§6.1), поэтому страница обязана уметь выразить и то, и другое отдельно.
+  // "do not send" means exactly an absent field, not 'discouraged'. The platform then substitutes
+  // its own choice, and anything can end up on the wire; for CTAP2 "uv absent" and "uv = false" are
+  // different requests (§6.1), so the page has to be able to express each of them separately.
   if (uv) opts.publicKey.authenticatorSelection.userVerification = uv;
-  // residentKey — написание L3; requireResidentKey — прежнее, которое L3 игнорирует при наличии
-  // residentKey, но платформа, которая про residentKey не слышала, читает только его.
+  // residentKey is the L3 spelling; requireResidentKey is the older one, which L3 ignores as long as
+  // residentKey is present, but a platform that never heard of residentKey reads only this.
   if (rk) {
     opts.publicKey.authenticatorSelection.residentKey = 'required';
     opts.publicKey.authenticatorSelection.requireResidentKey = true;
   }
-  // Форму клиентского ввода для credProtect выбирают прогоном, а не памятью: у CTAP 2.1 и у
-  // браузерных реализаций она разная (см. подпись у контрола выше), а WebAuthn L3 расширение не
-  // описывает вовсе. enforceCredentialProtectionPolicy ставится в true всегда: с false платформа
-  // вправе создать ключ вопреки уровню, и прогон перестанет что-либо значить.
+  // The client-input shape for credProtect is chosen by a run, not from memory: CTAP 2.1 and the
+  // browser implementations disagree (see the note by the control above), and WebAuthn L3 does not
+  // describe this extension at all. enforceCredentialProtectionPolicy is always true: with false the
+  // platform may create the key against the requested level, and the run would stop proving
+  // anything.
   const cp = document.getElementById('cp').value;
   const cpNested = document.getElementById('cpNested').checked;
   if (cp) {
@@ -360,40 +364,40 @@ document.getElementById('create').onclick = () => {
       ? { credProtect: { credentialProtectionPolicy: cp, enforceCredentialProtectionPolicy: true } }
       : { credentialProtectionPolicy: cp, enforceCredentialProtectionPolicy: true };
   }
-  log('create(): вызов отправлен (attestation=' + opts.publicKey.attestation
-      + ', userVerification=' + (uv || 'не передавать')
-      + ', residentKey=' + (rk ? 'required' : 'не передавать')
-      + ', credProtect=' + (cp ? cp + (cpNested ? ' (вложенно)' : ' (плоско)') : 'не передавать')
-      + '), ждём касание...');
+  log('create(): call sent (attestation=' + opts.publicKey.attestation
+      + ', userVerification=' + (uv || 'not sent')
+      + ', residentKey=' + (rk ? 'required' : 'not sent')
+      + ', credProtect=' + (cp ? cp + (cpNested ? ' (nested)' : ' (flat)') : 'not sent')
+      + '), waiting for a touch...');
   const started = performance.now();
   navigator.credentials.create(opts)
     .then(cred => {
-      log('create(): УСПЕХ через ' + Math.round(performance.now() - started) + ' мс,'
+      log('create(): OK after ' + Math.round(performance.now() - started) + ' ms,'
           + ' type=' + cred.type);
       if (cred.rawId instanceof ArrayBuffer) {
         lastCredential = cred.rawId;
         log('  id        : ' + Array.from(new Uint8Array(cred.rawId))
             .map(b => b.toString(16).padStart(2, '0')).join(''));
-        log('  credential запомнен — теперь можно нажать Assert');
+        log('  credential remembered — Assert can be pressed now');
       }
       // If this ever fails again, the bytes themselves are the useful output: the message alone
       // cannot say whether the firmware, the host or this decoder was wrong.
       const ao = cred.response.attestationObject;
       try {
         const dec = decodeAttestationObject(ao);
-        log('  fmt       : ' + (dec.fmt === null ? 'нет' : JSON.stringify(dec.fmt))
+        log('  fmt       : ' + (dec.fmt === null ? 'absent' : JSON.stringify(dec.fmt))
             + ', attStmt: ' + (dec.attStmtMembers === null
-                                ? 'нет' : dec.attStmtMembers + ' член(ов)')
+                                ? 'absent' : dec.attStmtMembers + ' member(s)')
             + (dec.attStmtKeys && dec.attStmtKeys.length
                 ? ' [' + dec.attStmtKeys.join(', ') + ']' : '')
-            + (dec.fmt === 'none' ? '  <-- платформа сняла аттестацию' : ''));
+            + (dec.fmt === 'none' ? '  <-- the platform stripped the attestation' : ''));
         if (dec.authData) {
-          describeAuthData(dec.authData, 'authData (регистрация)');
+          describeAuthData(dec.authData, 'authData (registration)');
         } else {
-          log('  в attestationObject нет authData, ' + ao.byteLength + ' B: ' + hexOf(ao));
+          log('  no authData in attestationObject, ' + ao.byteLength + ' B: ' + hexOf(ao));
         }
       } catch (e) {
-        log('  attestationObject: разобрать не вышло — ' + e);
+        log('  attestationObject: could not decode — ' + e);
         log('  ' + (ao && ao.byteLength) + ' B ('
             + (ao && ao.constructor ? ao.constructor.name : typeof ao) + '): ' + hexOf(ao));
       }

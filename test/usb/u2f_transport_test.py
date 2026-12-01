@@ -1062,7 +1062,7 @@ def main() -> int:
     reg = {}
 
     def t_register_with_touch():
-        print(">>> Коснись площадки TTP223 и держи ~1 с (REGISTER) <<<", flush=True)
+        print(">>> Touch the TTP223 pad and hold ~1 s (REGISTER) <<<", flush=True)
         key.message(cid_a["v"], CMD_MSG, b"\x00\x01\x03\x00\x40" + bytes(64))
         started = time.monotonic()
         got = key.recv(timeout_ms=25000)
@@ -1123,7 +1123,7 @@ def main() -> int:
             raise UsbHidError("no key handle from REGISTER, cannot authenticate")
         counters = []
         for attempt in (1, 2):
-            print(f">>> Коснись площадки (AUTHENTICATE {attempt}/2) <<<", flush=True)
+            print(f">>> Touch the pad (AUTHENTICATE {attempt}/2) <<<", flush=True)
             key.message(cid_a["v"], CMD_MSG, auth_apdu(0x03, REG_APP, reg["handle"]))
             started = time.monotonic()
             got = key.recv(timeout_ms=25000)
@@ -1575,7 +1575,7 @@ def main() -> int:
     ctap_cred = {}
 
     def t_ctap_register():
-        print(">>> Коснись площадки TTP223 и держи ~1 с (CTAP2 MakeCredential) <<<", flush=True)
+        print(">>> Touch the TTP223 pad and hold ~1 s (CTAP2 MakeCredential) <<<", flush=True)
         payload = cbor_request(CTAP_MAKE_CREDENTIAL, make_credential_body(), timeout_ms=25000)
         if payload[0] != CTAP_OK:
             raise UsbHidError(f"MakeCredential ended 0x{payload[0]:02x}"
@@ -1649,7 +1649,7 @@ def main() -> int:
     check_touch("excludeList with that credential gives 0x19", t_ctap_excluded_guard)
 
     def t_ctap_assert():
-        print(">>> Коснись площадки TTP223 и держи ~1 с (CTAP2 GetAssertion) <<<", flush=True)
+        print(">>> Touch the TTP223 pad and hold ~1 s (CTAP2 GetAssertion) <<<", flush=True)
         payload = cbor_request(CTAP_GET_ASSERTION,
                                get_assertion_body(allow=ctap_cred["id"]), timeout_ms=25000)
         if payload[0] != CTAP_OK:
@@ -1691,7 +1691,7 @@ def main() -> int:
         # Prompted, because this is a second real assertion and up defaults to true: without a
         # line of its own the bench sees a 25 s silence here and reaches for the pad during the
         # wrong check.
-        print(">>> Коснись площадки TTP223 и держи ~1 с (вторая CTAP2 GetAssertion) <<<",
+        print(">>> Touch the TTP223 pad and hold ~1 s (second CTAP2 GetAssertion) <<<",
               flush=True)
         payload = cbor_request(CTAP_GET_ASSERTION,
                                get_assertion_body(allow=ctap_cred["id"]), timeout_ms=25000)
@@ -1734,7 +1734,7 @@ def main() -> int:
     rk_cred = {}
 
     def t_ctap_register_discoverable():
-        print(">>> Коснись площадки TTP223 и держи ~1 с (MakeCredential с rk=true) <<<", flush=True)
+        print(">>> Touch the TTP223 pad and hold ~1 s (MakeCredential with rk=true) <<<", flush=True)
         payload = cbor_request(CTAP_MAKE_CREDENTIAL,
                                make_credential_body(options={"rk": True}), timeout_ms=25000)
         if payload[0] != CTAP_OK:
@@ -1757,7 +1757,7 @@ def main() -> int:
         # §6.1 step 17.2 on hardware: the same rp.id and account id a second time has to overwrite.
         # This is the case that runs the slot scan against a record that is really in flash, which is
         # the difference between the fake and the board.
-        print(">>> Коснись площадки TTP223 и держи ~1 с (тот же аккаунт, rk=true снова) <<<",
+        print(">>> Touch the TTP223 pad and hold ~1 s (the same account, rk=true again) <<<",
               flush=True)
         payload = cbor_request(CTAP_MAKE_CREDENTIAL,
                                make_credential_body(options={"rk": True}), timeout_ms=25000)
@@ -1783,7 +1783,7 @@ def main() -> int:
     # slot arithmetic and the 30-second boundary to the millisecond are the host cases' and are not
     # repeated here - one of them would cost the bench half a minute of waiting for nothing.
     def t_ctap_assert_from_the_store():
-        print(">>> Коснись площадки TTP223 (GetAssertion без allowList) <<<", flush=True)
+        print(">>> Touch the TTP223 pad (GetAssertion without an allowList) <<<", flush=True)
         payload = cbor_request(CTAP_GET_ASSERTION, get_assertion_body(), timeout_ms=25000)
         if payload[0] != CTAP_OK:
             raise UsbHidError(
@@ -1830,12 +1830,12 @@ def main() -> int:
         return ad[55:151]
 
     def t_ctap_register_account_a():
-        print(">>> Коснись площадки TTP223 (аккаунт A под two-accounts.example) <<<", flush=True)
+        print(">>> Touch the TTP223 pad (account A under two-accounts.example) <<<", flush=True)
         two["a"] = register_resident(RP_TWO_ACCOUNTS, USER_ID_A)
         return f"A is {two['a'][:4].hex()}..."
 
     def t_ctap_register_account_b():
-        print(">>> Коснись площадки TTP223 (аккаунт B под тем же rp.id) <<<", flush=True)
+        print(">>> Touch the TTP223 pad (account B under the same rp.id) <<<", flush=True)
         two["b"] = register_resident(RP_TWO_ACCOUNTS, USER_ID_B)
         return f"B is {two['b'][:4].hex()}..."
 
@@ -1845,7 +1845,7 @@ def main() -> int:
     def t_ctap_newest_account_answers_first():
         if "b" not in two:
             raise UsbHidError("the two registrations above did not both succeed")
-        print(">>> Коснись площадки TTP223 (GetAssertion без allowList, два аккаунта) <<<",
+        print(">>> Touch the TTP223 pad (GetAssertion without an allowList, two accounts) <<<",
               flush=True)
         payload = cbor_request(CTAP_GET_ASSERTION, get_assertion_body(rp=RP_TWO_ACCOUNTS),
                                timeout_ms=25000)
@@ -1901,7 +1901,7 @@ def main() -> int:
     def t_ctap_allow_list_named_resident():
         if "a" not in two:
             raise UsbHidError("the two registrations above did not both succeed")
-        print(">>> Коснись площадки TTP223 (GetAssertion с allowList на resident-credential) <<<",
+        print(">>> Touch the TTP223 pad (GetAssertion with an allowList on a resident credential) <<<",
               flush=True)
         payload = cbor_request(CTAP_GET_ASSERTION,
                                get_assertion_body(allow=two["a"], rp=RP_TWO_ACCOUNTS),
@@ -1938,7 +1938,7 @@ def main() -> int:
         # Read on either side of the one registration rather than compared against the GetInfo at the
         # top of the run: the touch cases above register credentials too, and this check is about one
         # record, so it has to be isolated from everything else that happened in between.
-        print(">>> Коснись площадки TTP223 (регистрация под capacity-probe.example) <<<", flush=True)
+        print(">>> Touch the TTP223 pad (registration under capacity-probe.example) <<<", flush=True)
         before = read_remaining_discoverable()
         try:
             register_resident(RP_CAPACITY_PROBE, USER_ID_CAPACITY)

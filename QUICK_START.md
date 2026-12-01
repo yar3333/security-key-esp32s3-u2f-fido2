@@ -106,10 +106,9 @@ python -m http.server 8765 --directory .
 ```
 
 Press "show capabilities" (no touch needed), then **Register** — and keep a finger on the pad when the
-system asks. A line `create(): УСПЕХ через 2729 мс` means transport, CBOR, cryptography and presence work
-together. (The page's own UI strings are still Russian; an English pass over `test/browser/` is planned —
-until then the runner `webauthn_probe_run.js` matches that word, so do not translate one file without the
-other.)
+system asks. A line `create(): OK after 2729 ms` means transport, CBOR, cryptography and presence work
+together. (The runner `webauthn_probe_run.js` matches that word in the page output, so if the success
+string ever changes, both files change together.)
 
 ⚠️ Exactly `http://localhost:8765`, not `http://127.0.0.1:8765`: the rpId comes from the origin, and
 WebAuthn rejects an IP literal before any traffic reaches the key.

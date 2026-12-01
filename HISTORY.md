@@ -61,8 +61,5 @@ Kept because they are the useful part for anyone repeating this work:
 
 ## What is still open
 
-- Source comments and one spec extract (`doc/spec/`) are still in Russian; an English pass is planned.
-- The browser probe page (`test/browser/`) prints its UI strings in Russian, and its runner matches those
-  strings — the two files have to be translated together.
 - Not verified: macOS and Android, `rk=true` against a relying party that requires it, HID-queue behaviour
   under load, the ESP32-S2 port.

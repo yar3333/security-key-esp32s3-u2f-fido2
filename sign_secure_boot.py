@@ -130,7 +130,7 @@ def _install_bootloader():
         env.Exit(
             "secure boot: %s is %d bytes - no room left for the 4096-byte signature sector before "
             "the partition table at 0x8000. The board would boot-loop. Rebuild with a smaller "
-            "bootloader (see bootloader/sdkconfig.defaults, 'РАЗМЕР')." % (source, size)
+            "bootloader (see bootloader/sdkconfig.defaults, 'SIZE')." % (source, size)
         )
 
     target = env.subst(os.path.join("$BUILD_DIR", "bootloader.bin"))

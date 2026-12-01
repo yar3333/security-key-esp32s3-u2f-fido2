@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Yaroslav Sivakov
-// Заглушка: этот код никогда не прошивается (см. CMakeLists.txt рядом).
+// A stub: this code is never flashed (see the CMakeLists.txt next to it).
 
 void app_main(void) {}

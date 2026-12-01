@@ -1,24 +1,24 @@
-# CTAP 2.1: PIN/UV Auth Protocol — выжимка для M4c
+# CTAP 2.1: PIN/UV Auth Protocol — a digest for M4c
 
-Дата выгрузки: 2026-11-17.
+Dump date: 2026-11-17.
 
-Источник: [FIDO Client to Authenticator Protocol (CTAP) 2.1, Public Review Draft, 15 June 2021](https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html).
-Файл скачан целиком (`http=200`, 1 046 666 байт), текст извлечён из HTML разбором тегов, цитаты ниже — дословные, с номерами разделов спеки.
+Source: [FIDO Client to Authenticator Protocol (CTAP) 2.1, Public Review Draft, 15 June 2021](https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html).
+The file was downloaded whole (`http=200`, 1 046 666 bytes), the text extracted from the HTML by parsing tags; the quotations below are verbatim, with the spec's section numbers.
 
-Зачем этот файл: правило проекта — не утверждать о протоколе по памяти. PIN-протокол это ECDH +
-AES-256-CBC + два разных производных ключа, и ошибка в порядке конкатенации не роняет обмен, а тихо
-даёт неверный `pinAuth`, который отлаживается только разбором проводов. Поэтому порядок операций
-здесь приведён цитатами, а не пересказом.
+Why this file exists: the project rule is not to state anything about the protocol from memory. The
+PIN protocol is ECDH + AES-256-CBC + two different derived keys, and a mistake in the concatenation
+order does not crash the exchange — it quietly yields a wrong `pinAuth`, which only a wire dump
+debugs. So the order of operations here is given as quotations, not as a paraphrase.
 
-Номера разделов соответствуют CTAP 2.1. В CTAP 2.0 протокол назывался «PIN Protocol Version 1»;
-в 2.1 он переименован в **PIN/UV Auth Protocol One (§6.5.6)** и нумеруется значением `1` в
-параметре `pinUvAuthProtocol`.
+Section numbers follow CTAP 2.1. In CTAP 2.0 the protocol was called "PIN Protocol Version 1"; in 2.1
+it is renamed **PIN/UV Auth Protocol One (§6.5.6)** and is numbered with the value `1` in the
+`pinUvAuthProtocol` parameter.
 
 ---
 
-## 1. §6.4 authenticatorGetInfo — ключи карты, которые касаются PIN
+## 1. §6.4 authenticatorGetInfo — the map keys that concern the PIN
 
-Дословно из таблицы ключей `GetInfo`:
+Verbatim from the `GetInfo` key table:
 
 > | maxMsgSize (0x05) | Unsigned Integer | Optional | Maximum message size supported by the authenticator.
 > | pinUvAuthProtocols (0x06) | Array of Unsigned Integers | Optional | List of supported PIN/UV auth protocols in order of decreasing authenticator preference. MUST NOT contain duplicate values nor be empty if present.
@@ -27,23 +27,22 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > | transports (0x09) | Array of strings | Optional | List of supported transports. Values are taken from the AuthenticatorTransport enum in [WebAuthn]. The list MUST NOT include duplicate values nor be empty if present. Platforms MUST tolerate unknown values.
 > | algorithms (0x0A) | Array of PublicKeyCredentialParameters | Optional | ...
 
-**Что это уже починило (2026-11-17).** Первый вариант блока `maxCredentialCountInList` в
-`src/ctap2.cpp` занял «следующий свободный» ключ `0x0A`. По таблице выше `0x0A` — это `algorithms`,
-то есть клиент прочитал бы целое там, где ждёт массив `PublicKeyCredentialParameters`. Правильный
-ключ — `0x07`, и он встал между `0x05` и `0x08`, чтобы восходящий порядок ключей (канонический CBOR)
-не сломался. Проверка «ключи идут по возрастанию» в хост-тесте эту ошибку поймать не могла: `0x09 <
-0x0A`, порядок был честным, врал сам номер.
+**What this already fixed (2026-11-17).** The first version of the `maxCredentialCountInList` block in
+`src/ctap2.cpp` took the "next free" key `0x0A`. Per the table above, `0x0A` is `algorithms`, so a
+client would have read an integer where it expects an array of `PublicKeyCredentialParameters`. The
+right key is `0x07`, and it went between `0x05` and `0x08` so the ascending key order (canonical CBOR)
+would not break. The "keys ascend" check in the host test could not catch this mistake: `0x09 <
+0x0A`, the order was honest — it was the number itself that lied.
 
-Для `clientPin` в `options` (ключ `0x04`) отдельного числа нет — это текстовый ключ `"clientPin"`;
-в §6.4 отсутствующий option читается как «не поддерживается», поэтому сейчас его нет в нашей карте
-намеренно.
+`clientPin` in `options` (key `0x04`) has no separate number — it is the text key `"clientPin"`;
+in §6.4 an absent option reads as "not supported", so it is deliberately missing from our map for now.
 
 ## 2. §6.5.4 PIN/UV Auth Protocol Abstract Definition
 
 > A specific PIN/UV auth protocol defines an implementation of two interfaces to cryptographic
 > services: one for the authenticator, and one for the platform.
 
-Интерфейс аутентификатора (дословно, сигнатуры):
+The authenticator's interface (verbatim, signatures):
 
 > ```
 >  initialize()
@@ -58,7 +57,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Verifies that the signature is a valid MAC for the given message.
 > If the key parameter value is the current pinUvAuthToken, it also checks whether the pinUvAuthToken is in use or not.
 
-Интерфейс платформы:
+The platform's interface:
 
 > ```
 >  initialize()
@@ -71,23 +70,23 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Encrypts a plaintext to produce a ciphertext, which may be longer than the plaintext. The plaintext
 > is restricted to being a multiple of the AES block size (16 bytes) in length.
 
-Отсюда: любой PIN-материал на проводе кратен 16 байтам. Это не «желательно», а граница формата —
-`decrypt` обязан отказать на длине, не кратной блоку.
+From this: every piece of PIN material on the wire is a multiple of 16 bytes. That is not
+"preferable" but a format boundary — `decrypt` must refuse a length that is not a multiple of a block.
 
-## 3. §6.5.6 PIN/UV Auth Protocol One — конкретные примитивы
+## 3. §6.5.6 PIN/UV Auth Protocol One — the concrete primitives
 
 > This section specifies a concrete instance of the abstract PIN/UV auth protocol interfaces. It is
 > given the numeric identifier 1, and that is the value to pass in the pinUvAuthProtocol parameter in
 > various commands, to select it.
 
-Состояние:
+State:
 
 > Key agreement key: a P-256 private key, x, and the associated public point xB, which is the result
 > of a scalar-multiplication of the P-256 base point, B, by the private key.
 > pinUvAuthToken, a random, opaque byte string that MUST be either 16 or 32 bytes long. This is
 > generated afresh at power-on and reset when specified below.
 
-`ecdh` и `kdf` — здесь весь порядок производных ключей:
+`ecdh` and `kdf` — the whole order of derived keys is here:
 
 > ```
 >  ecdh(peerCoseKey) → sharedSecret | error
@@ -101,7 +100,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Return SHA-256(Z)
 > ```
 
-`getPublicKey` — COSE_Key с обязательным `alg`, которого нет у ключа учётной записи:
+`getPublicKey` — a COSE_Key with a mandatory `alg`, which an account key does not have:
 
 > ```
 >  1 (kty) = 2 (EC2)
@@ -111,7 +110,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > -3 (y) = 32-byte, big-endian encoding of the y-coordinate of xB
 > ```
 
-Шифрование и MAC:
+Encryption and MAC:
 
 > ```
 >  encrypt(key, demPlaintext) → ciphertext
@@ -128,21 +127,21 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > equal to the first 16 bytes of the result, otherwise return error.
 > ```
 
-Что из этого прямо следует для кода:
+What follows from this directly for the code:
 
-- Ключ AES — это `sharedSecret`, то есть 32 байта. Отсюда и весь шаг 2 M4c: `src/aes128.*` умеет
-  только 128-битный ключ, а протокол требует **AES-256-CBC**.
-- IV — 16 нулей, без padding. Никакого CBC-«догадывания» по последнему блоку: `decrypt` обязан
-  проверить кратность 16 до расшифрования.
-- `pinAuth`/`pinUvAuthParam` — усечённый до 16 байт HMAC-SHA-256. Не 32 и не ECDSA.
-- `verify` с `pinUvAuthToken` дополнительно требует, чтобы токен был «в использовании» — это состояние,
-  а не только сравнение байтов.
-- `alg = -25` в ключе соглашения передаётся, хотя фактически не используется. Это не опечатка и не
-  повод его опускать: см. требование к `keyAgreement` в §6.5.5.
+- The AES key is the `sharedSecret`, that is 32 bytes. Hence all of M4c step 2: `src/aes128.*` handles
+  a 128-bit key only, while the protocol requires **AES-256-CBC**.
+- The IV is 16 zeros, no padding. No CBC "guessing" from the last block: `decrypt` must check
+  divisibility by 16 before decrypting.
+- `pinAuth`/`pinUvAuthParam` is HMAC-SHA-256 truncated to 16 bytes. Not 32 and not ECDSA.
+- `verify` with a `pinUvAuthToken` additionally requires the token to be "in use" — that is state, not
+  only a byte comparison.
+- `alg = -25` in the agreement key is sent although it is not actually used. That is not a typo and not
+  a reason to omit it: see the `keyAgreement` requirement in §6.5.5.
 
-## 4. §6.5.5 authenticatorClientPIN (0x06) — параметры команды
+## 4. §6.5.5 authenticatorClientPIN (0x06) — the command's parameters
 
-Вход (дословно):
+Input (verbatim):
 
 > | pinUvAuthProtocol (0x01) | Unsigned Integer | Optional | PIN/UV protocol version chosen by the platform. This MUST be a value supported by the authenticator, as determined by the pinUvAuthProtocols field of the authenticatorGetInfo response.
 > | subCommand (0x02) | Unsigned Integer | Required | The specific action being requested.
@@ -153,7 +152,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > | permissions (0x09) | Unsigned Integer | Optional | Bitfield of permissions. If present, MUST NOT be 0.
 > | rpId (0x0A) | String | Optional | The RP ID to assign as the permissions RP ID.
 
-Подкоманды (дословно, с числами):
+Subcommands (verbatim, with numbers):
 
 > | getPINRetries | 0x01
 > | getKeyAgreement | 0x02
@@ -164,7 +163,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > | getUVRetries | 0x07
 > | getPinUvAuthTokenUsingPinWithPermissions | 0x09
 
-Ответ:
+Response:
 
 > | KeyAgreement (0x01) | COSE_Key | Optional | The result of the authenticator calling getPublicKey. ...
 > | pinUvAuthToken (0x02) | Byte String | Optional | The pinUvAuthToken, encrypted by calling encrypt with the shared secret as the key.
@@ -172,14 +171,15 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > | powerCycleState (0x04) | Boolean | Optional | Present and true if the authenticator requires a power cycle before any future PIN operation, false if no power cycle needed. If the field is omitted, no information is given about whether a power cycle is needed or not.
 > | uvRetries (0x05) | Unsigned Integer | Optional | Number of uv attempts remaining before lockout.
 
-Про `powerCycleState` там же важная оговорка — её нельзя отдавать вместо кода ошибки:
+About `powerCycleState` there is an important caveat in the same place — it must not be returned
+instead of an error code:
 
 > This field is only valid in response to a getRetries request and authenticators MUST NOT use this
 > field as an alternative to returning CTAP2_ERR_PIN_AUTH_BLOCKED when that is required by this
 > specification: the power cycle behaviour is a security property and cannot be delegated to the
 > platform to enforce.
 
-`getKeyAgreement` (§6.5.5.4) и коды отказа на этом пути:
+`getKeyAgreement` (§6.5.5.4) and the refusal codes on that path:
 
 > If the authenticator does not receive mandatory parameters for this subcommand, end the operation by
 > returning CTAP2_ERR_MISSING_PARAMETER.
@@ -188,21 +188,21 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Otherwise the authenticator sends a response with the following parameters: keyAgreement: the result
 > of calling getPublicKey for the selected pinUvAuthProtocol.
 
-И про переиспользование секрета (это ответ на «кэшировать ли sharedSecret»):
+And on reusing the secret (this answers "should sharedSecret be cached"):
 
 > Platforms obtain a shared secret for each transaction. The authenticator does not have to keep a
 > list of sharedSecrets for all active sessions.
 > If there are subsequent authenticatorClientPIN transactions, a new sharedSecret is generated every
 > time.
 
-## 5. §6.5.5.5 setPIN — что именно шифруется и в каком порядке
+## 5. §6.5.5.5 setPIN — exactly what is encrypted and in what order
 
 > newPinEnc: the result of calling encrypt(shared secret, paddedPin) where paddedPin is newPin padded
 > on the right with 0x00 bytes to make it 64 bytes long. (Since the maximum length of newPin is 63
 > bytes, there is always at least one byte of padding.)
 > pinUvAuthParam: the result of calling authenticate(shared secret, newPinEnc).
 
-Проверки на аутентификаторе (дословно, по порядку):
+Checks on the authenticator (verbatim, in order):
 
 > If the authenticator does not receive mandatory parameters for this command, it returns
 > CTAP2_ERR_MISSING_PARAMETER error.
@@ -223,7 +223,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Authenticator stores LEFT(SHA-256(newPin), 16) internally as CurrentStoredPIN, sets the pinRetries
 > counter to maximum count, and returns CTAP2_OK.
 
-Про длину PIN (платформа считает символы, аутентификатор — байты UTF-8):
+About the PIN length (the platform counts code points, the authenticator counts UTF-8 bytes):
 
 > Let "newPin" be the UTF-8 representation of newPinUnicode.
 > If the byte length of "newPin" is greater than the max UTF-8 representation limit of 63 bytes, then
@@ -231,20 +231,20 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > ... If the minPINLength member of the authenticatorGetInfo response is absent, then let
 > platformMinPINLengthInCodePoints be 4. (The default minimum value)
 
-То есть: храним мы **16 байт SHA-256 от PIN**, а не PIN; минимум по умолчанию 4 кодовых точки,
-максимум 63 байта UTF-8.
+That is: what we store is **16 bytes of SHA-256 over the PIN**, not the PIN; the default minimum is 4
+code points, the maximum is 63 UTF-8 bytes.
 
-## 6. §6.5.5.6 changePIN — порядок конкатенации для MAC
+## 6. §6.5.5.6 changePIN — the concatenation order for the MAC
 
 > pinHashEnc: The result of calling encrypt(shared secret, LEFT(SHA-256(curPin), 16)).
 > newPinEnc: the result of calling encrypt(shared secret, paddedPin) where paddedPin is newPin padded
 > on the right with 0x00 bytes to make it 64 bytes long.
 > pinUvAuthParam: the result of calling authenticate(shared secret, newPinEnc || pinHashEnc).
 
-Здесь `newPinEnc || pinHashEnc` — **именно в таком порядке**, и он отличается от `setPIN`, где MAC
-идет по одному `newPinEnc`. Это и есть то место, где «тихий» баг был бы вероятнее всего.
+Here `newPinEnc || pinHashEnc` is **in exactly that order**, and it differs from `setPIN`, where the
+MAC covers `newPinEnc` alone. This is the place where a "silent" bug was most likely.
 
-Обработка неверного текущего PIN (дословно):
+Handling a wrong current PIN (verbatim):
 
 > Authenticator decrements the pinRetries counter by 1.
 > Authenticator decrypts pinHashEnc using decrypt(shared secret, pinHashEnc) and verifies against its
@@ -258,27 +258,27 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > on the platform should not be able to block the device without user interaction.
 > Else return CTAP2_ERR_PIN_INVALID error.
 
-И финал успешной смены:
+And the end of a successful change:
 
 > Authenticator stores LEFT(SHA-256(newPin), 16) internally as the new value of CurrentStoredPIN.
 > Authenticator sets the pinRetries counter to maximum count.
 > Authenticator calls resetPinUvAuthToken() for all pinUvAuthProtocols supported by this
 > authenticator. (I.e. all existing pinUvAuthTokens are invalidated.)
 
-Заметьте `regenerate()` при неверном PIN: приватный ключ соглашения сбрасывается, поэтому следующий
-обмен обязан начаться с нового `getKeyAgreement`, а не с переиспользования старого.
+Note `regenerate()` on a wrong PIN: the agreement private key is reset, so the next exchange must start
+with a fresh `getKeyAgreement` rather than reusing the old one.
 
-## 7. §6.5.5.7.1 getPinToken (0x05) — получаем токен по PIN
+## 7. §6.5.5.7.1 getPinToken (0x05) — getting a token from a PIN
 
-Подкоманда помечена superseded, но именно её шлют CTAP 2.0-платформы, и Windows входит в этот путь
-(проверено на проводах в журнале проекта, §3.6 — там `clientPin` нами ещё не поддерживается, поэтому токен
-пока не запрашивается вовсе).
+The subcommand is marked superseded, but it is exactly what CTAP 2.0 platforms send, and Windows falls
+into this path (checked on the wire in the project journal — there `clientPin` was not supported by us yet,
+so no token is requested at all for now).
 
 > subCommand: getPinToken (0x05).
 > keyAgreement: the platform key-agreement key.
 > pinHashEnc: the result of calling encrypt(shared secret, LEFT(SHA-256(PIN), 16)).
 
-Отказы:
+Refusals:
 
 > If authenticatorClientPIN's permissions parameter is present in the getPinToken (0x05) subcommand,
 > return CTAP1_ERR_INVALID_PARAMETER.
@@ -292,7 +292,7 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Authenticator decrypts pinHashEnc using decrypt and verifies against its internally stored
 > CurrentStoredPIN.
 
-Успех (и что именно уходит на провод):
+Success (and exactly what goes onto the wire):
 
 > Create a new pinUvAuthToken by calling resetPinUvAuthToken() for all pinUvAuthProtocols supported by
 > this authenticator. (I.e. all existing pinUvAuthTokens are invalidated.)
@@ -302,12 +302,12 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > The authenticator returns the encrypted pinUvAuthToken for the specified pinUvAuthProtocol, i.e.
 > encrypt(shared secret, pinUvAuthToken).
 
-Про разрешения по умолчанию:
+About the default permissions:
 
 > If authenticatorClientPIN's getPinToken subcommand is invoked, default permissions of mc and ga
 > (value 0x03) are assigned to the pinUvAuthToken.
 
-## 8. §6.5.2.2 счётчики повторов
+## 8. §6.5.2.2 the retry counters
 
 > pinRetries counter represents the number of attempts left before PIN is disabled.
 > Authenticators MUST allow no more than 8 retries but MAY set a lower maximum.
@@ -317,13 +317,13 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > Once the pinRetries counter reaches 0, both ClientPin as well as built-in user verification are
 > disabled and can only be enabled if authenticator is reset.
 
-Значит 8 — это потолок, а не значение по умолчанию, и «PIN разблокируется» только полным сбросом
-аутентификатора; `powerCycleState`/переподключение USB от этого не спасает (в отличие от
-`CTAP2_ERR_PIN_AUTH_BLOCKED`, который как раз про power cycle).
+So 8 is a ceiling, not a default, and "the PIN unlocks" only happens by resetting the authenticator
+entirely; `powerCycleState`/re-plugging USB does not help with that (unlike
+`CTAP2_ERR_PIN_AUTH_BLOCKED`, which is exactly about a power cycle).
 
-## 9. §8.2 — коды статуса PIN-семейства (для `src/ctap2.h`)
+## 9. §8.2 — the PIN-family status codes (for `src/ctap2.h`)
 
-Дословно из таблицы:
+Verbatim from the table:
 
 > | 0x31 | CTAP2_ERR_PIN_INVALID | PIN Invalid.
 > | 0x32 | CTAP2_ERR_PIN_BLOCKED | PIN Blocked.
@@ -333,11 +333,11 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > | 0x36 | CTAP2_ERR_PUAT_REQUIRED | A pinUvAuthToken is required for the selected operation. See also the pinUvAuthToken option ID.
 > | 0x37 | CTAP2_ERR_PIN_POLICY_VIOLATION | PIN policy violation. Currently only enforces minimum length.
 
-В `src/ctap2.h` сейчас нет ни одного из них — добавляются вместе с кодом, который их возвращает.
+`src/ctap2.h` currently has none of them — they are added together with the code that returns them.
 
-## 10. Как PIN-токен входит в MakeCredential / GetAssertion
+## 10. How the PIN token enters MakeCredential / GetAssertion
 
-Параметры команд (дословно):
+The commands' parameters (verbatim):
 
 > authenticatorMakeCredential:
 > | pinUvAuthParam (0x08) | Byte String | Optional | Result of calling authenticate(pinUvAuthToken, clientDataHash)
@@ -347,17 +347,17 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > | pinUvAuthParam (0x06) | Byte String | Optional | Result of calling authenticate(pinUvAuthToken, clientDataHash)
 > | pinUvAuthProtocol (0x07) | Unsigned Integer | Optional | PIN/UV protocol version selected by platform.
 
-Числа разные (0x08/0x09 против 0x06/0x07) — в этом и состоит риск «перенести ключи из одной команды в
-другую».
+The numbers differ (0x08/0x09 against 0x06/0x07) — that is exactly the risk of "copying the keys from
+one command into the other".
 
-`pinUvAuthParam` и опция `uv` взаимоисключающи, и приоритет у параметра:
+`pinUvAuthParam` and the `uv` option are mutually exclusive, and the parameter wins:
 
 > If the pinUvAuthParam is present, let the "uv" option be treated as being present with the value
 > false.
 > Note: pinUvAuthParam and the "uv" option are processed as mutually exclusive with pinUvAuthParam
 > taking precedence.
 
-Проверка на аутентификаторе (§6.1, шаг с `pinUvAuthParam`):
+The check on the authenticator (§6.1, the step with `pinUvAuthParam`):
 
 > If pinUvAuthParam parameter is present (implying the "uv" option is false (see Step 5)):
 > Call verify(pinUvAuthToken, clientDataHash, pinUvAuthParam).
@@ -369,34 +369,34 @@ AES-256-CBC + два разных производных ключа, и ошиб
 > If the permissions RP ID does not match the rp.id in this request, then end the operation by
 > returning CTAP2_ERR_PIN_AUTH_INVALID.
 
-И правило про флаг UP в authData — то, ради чего закрывается задокументированный в §3.6 пробел
-«утверждение без касания»:
+And the rule about the UP flag in authData — the reason the "assertion without a touch" gap documented
+in the project journal gets closed:
 
 > Let userPresentFlagValue be false.
 > If the pinUvAuthParam parameter is present then let userPresentFlagValue be the result of calling
 > getUserPresentFlagValue().
 > Else, if evidence of user interaction was provided as part of Step ...
 
-То есть по умолчанию presence-флаг при наличии PIN-токена ставится в **false**, и только состояние
-«пользователь уже подтверждало присутствие» поднимает его. Формулировка `getUserPresentFlagValue()`
-относится к §6.5.3.2 (состояние `pinUvAuthToken`), куда и надо смотреть при реализации.
+So by default the presence flag is **false** when a PIN token is present, and only the state "the user
+has already confirmed presence" raises it. The wording `getUserPresentFlagValue()` refers to §6.5.3.2
+(the `pinUvAuthToken` state), which is where to look when implementing it.
 
 ---
 
-## Что берём из этого в M4c
+## What M4c takes from this
 
-1. **AES-256-CBC с нулевым IV** — блок шифрования с 32-байтным ключом (шаг 2). Существующий
-   `src/aes128.*` не параметризуется: у него и размер контекста round-ключей (176 B), и число раундов
-   (10) зашиты в типы и `constexpr`, так что это отдельный небольшой модуль, а не `template`.
-2. **HMAC-SHA-256, усечённый до 16 байт** — уже есть в `src/hmac.h`, нужен только срез.
-3. **ECDH на P-256** — `uECC_shared_secret` (`lib/micro-ecc/uECC.h:183`) даёт общую точку; берём
-   32 байт X-координаты и один раз прогоняем через SHA-256. Проверить, что `uECC_shared_secret`
-   возвращает именно X в big-endian и что точка проверяется на принадлежности кривой.
-4. **Храним 16 байт SHA-256(PIN)**, а не PIN; `pinRetries` максимум 8; три подряд неверных —
-   `PIN_AUTH_BLOCKED` до перезагрузки по питанию.
-5. **`pinUvAuthToken` 16 или 32 байта**, генерируется заново на включении и при смене PIN; в ответе
-   уходит зашифрованным общим секретом.
-6. **COSE_Key ключа соглашения** обязан содержать `alg = -25` и не содержать других опциональных
-   полей.
-7. **`GetInfo`**: добавить `0x06 pinUvAuthProtocols = [1]` и опцию `"clientPin"`; не выдумывать номера
-   ключей — см. историю с `0x07` выше.
+1. **AES-256-CBC with a zero IV** — a cipher block with a 32-byte key (step 2). The existing
+   `src/aes128.*` is not parameterisable: both its round-key context size (176 B) and its round count
+   (10) are baked into types and `constexpr`, so this is a separate small module, not a `template`.
+2. **HMAC-SHA-256 truncated to 16 bytes** — already in `src/hmac.h`, only the slice is needed.
+3. **ECDH on P-256** — `uECC_shared_secret` (`lib/micro-ecc/uECC.h:183`) gives the shared point; take
+   the 32 bytes of the X coordinate and run them through SHA-256 once. Check that
+   `uECC_shared_secret` returns exactly X in big-endian and that the point is checked for being on the
+   curve.
+4. **Store 16 bytes of SHA-256(PIN)**, not the PIN; `pinRetries` maximum 8; three wrong ones in a row —
+   `PIN_AUTH_BLOCKED` until a power cycle.
+5. **`pinUvAuthToken` 16 or 32 bytes**, regenerated at power-on and on a PIN change; in the response it
+   goes out encrypted with the shared secret.
+6. The agreement key's **COSE_Key** must contain `alg = -25` and no other optional fields.
+7. **`GetInfo`**: add `0x06 pinUvAuthProtocols = [1]` and the `"clientPin"` option; do not invent key
+   numbers — see the `0x07` story above.

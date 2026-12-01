@@ -23,8 +23,8 @@
 #include "sha256.h"
 #include "u2f_transport.h"
 
-// Как в src/u2f_transport.cpp: выключено, пока сборка не скажет обратное. Отладочный образ — то, чем
-// снимают стендовый замер, и релизная картинка не должна из-за него тянуть Serial в этот файл.
+// As in src/u2f_transport.cpp: off unless the build says otherwise. The debug image is what a bench
+// measurement is taken with, and a release image must not pull Serial into this file because of it.
 #ifndef U2F_DEBUG
 #define U2F_DEBUG 0
 #endif
@@ -50,11 +50,11 @@ namespace {
 uint8_t tx_buf[1024];
 
 #if U2F_DEBUG
-// Что платформа попросила — словами самой платформы, до того как это устройство что-то решила. Един-
-// ственный способ измерить вопрос, на который текст спеки ответа не даёт: какие имена браузер кладёт
-// в options и есть ли среди них "uv" вообще. Страница этого не видит — её выбор обрабатывается ниже,
-// в платформе, а §6.1 различает «uv отсутствует» и «uv равно false», то есть разница есть, и она на
-// проводе.
+// What the platform asked for, in the platform's own words, before this device has decided anything.
+// The only way to measure the question the spec text leaves open: which names the browser puts in
+// options, and whether "uv" is among them at all. The page does not see this - its choice is handled
+// lower down, in the platform - while §6.1 separates "uv absent" from "uv equals false", so the
+// difference is real and it is on the wire.
 void log_ctap_option(const char* cmd, const uint8_t* name, uint16_t len, bool value) {
   Serial.print(F("ctap2 "));
   Serial.print(cmd);
@@ -84,10 +84,10 @@ void wipe_priv() { memset(g_priv, 0, sizeof(g_priv)); }
 
 void reply_status(uint32_t cid, uint8_t status) {
 #if U2F_DEBUG
-  // Финал команды печатается здесь, а не в каждом месте отказа: reply_status один, поэтому в логе
-  // оказывается ответ любой CTAP-команды — в том числе той, которая кончилась раньше, чем дошла до
-  // разбора опций. Без этого прогон 2026-11-18 не отличал «устройство ответило ошибкой» от «команды
-  // вообще не было».
+  // The outcome of a command is printed here rather than at each point of refusal: reply_status is a
+  // single function, so the log carries the answer of every CTAP command - including one that ended
+  // before it reached option parsing. Without this, the 2026-11-18 run could not tell "the device
+  // answered with an error" from "there was no command at all".
   Serial.print(F("ctap2 -> 0x"));
   Serial.println(status, HEX);
 #endif
@@ -982,9 +982,9 @@ void do_make_credential(uint32_t cid, const uint8_t* payload, uint16_t len) {
               cred_protect = static_cast<uint8_t>(level);
               cred_protect_requested = true;
 #if U2F_DEBUG
-              // Единственный способ отличить «платформа прислала расширение» от «страница её
-              // отправила, а платформа форму не разобрала»: на уровне WebAuthn своей отправки не
-              // видно — за то же uv это уже измерялось (журнал проекта).
+              // The only way to tell "the platform sent the extension" from "the page sent it and the
+              // platform did not understand the form": at the WebAuthn level your own submission is
+              // not visible - this was already measured for uv (the project journal).
               Serial.print(F("ctap2 mc credProtect "));
               Serial.println(level);
 #endif
@@ -1257,8 +1257,8 @@ void do_make_credential(uint32_t cid, const uint8_t* payload, uint16_t len) {
       static_cast<uint8_t>(kFlagUp | kFlagAt | (uv_verified ? kFlagUv : 0) |
                            ((cred_protect_requested || hmac_secret_requested) ? kFlagEx : 0));
 #if U2F_DEBUG
-  // Байт флагов, который устройство положило в authData. Страница видит не его, а то, что платформа
-  // сочла нужным отдать, поэтому расхождение «0x41 тут / 0x45 в браузере» измеряется только здесь.
+  // The flags byte the device put into authData. The page sees not this but whatever the platform
+  // decided to hand over, so a "0x41 here / 0x45 in the browser" gap is measurable only here.
   Serial.print(F("ctap2 mc flags 0x"));
   Serial.println(mc_flags, HEX);
 #endif
@@ -3360,8 +3360,8 @@ void handle_cbor(uint32_t cid, const uint8_t* payload, uint16_t len) {
   }
 
 #if U2F_DEBUG
-  // Одна строка на каждую CTAP-команду, до всякого разбора: «дошло ли до устройства» должно
-  // отделяться от «чем устройство ответило».
+  // One line per CTAP command, before any parsing: "did it reach the device" has to stay separate
+  // from "what did the device answer".
   Serial.print(F("ctap2 cmd 0x"));
   Serial.print(payload[0], HEX);
   Serial.print(F(" len="));

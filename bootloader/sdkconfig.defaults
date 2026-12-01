@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Yaroslav Sivakov
-# Конфигурация единственного артефакта — bootloader.bin. Имена опций взяты из дерева ESP-IDF
-# v5.5.5 (components/bootloader/Kconfig.projbuild, components/esptool_py/Kconfig.projbuild,
-# components/esp_psram/esp32s3/Kconfig.spiram), а не из памяти.
+# Configuration of the one artifact - bootloader.bin. The option names were taken from the ESP-IDF
+# v5.5.5 tree (components/bootloader/Kconfig.projbuild, components/esptool_py/Kconfig.projbuild,
+# components/esp_psram/esp32s3/Kconfig.spiram), not from memory.
 
 
-# ЦЕЛЬ
+# THE GOAL
 
 CONFIG_IDF_TARGET="esp32s3"
 
 
-# ПАМЯТЬ
+# MEMORY
 
-# Должна совпасть с прошивкой Arduino, иначе плата не стартует: 16 МБ flash QIO @ 80 МГц и
-# 8 МБ октальной PSRAM (N16R8). PSRAM инициализирует загрузчик, приложение её только
-# использует, поэтому снятый CONFIG_SPIRAM отнял бы у прошивки 8 МБ.
-# Совпадение с platformio.ini: board_build.flash_mode = qio, f_flash = 80000000L,
+# This has to match the firmware or the board does not start: 16 MB flash QIO @ 80 MHz and
+# 8 MB octal PSRAM (N16R8). The bootloader initializes PSRAM and the application only uses it, so
+# dropping CONFIG_SPIRAM would take 8 MB away from the firmware.
+# Matching platformio.ini: board_build.flash_mode = qio, f_flash = 80000000L,
 # board_build.arduino.memory_type = qio_opi.
 
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
@@ -32,59 +32,61 @@ CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SECURE_BOOT=y
 CONFIG_SECURE_BOOT_V2_ENABLED=y
 
-# Образ не подписывается на сборке: он secure-padded (размер кратен 4 КБ), а подпись накладывает
-# sign_secure_boot.py уже в сборке PlatformIO — один контур, один ключ, одна точка, где ключ
-# вообще упоминается (Kconfig.projbuild:707: «unsigned app/partition data will be built. They
-# must be signed manually using espsecure.py»).
+# The image is not signed at build time: it is secure-padded (a size multiple of 4 KB) and the
+# signature is applied by sign_secure_boot.py inside the PlatformIO build - one loop, one key, one
+# place where the key is mentioned at all (Kconfig.projbuild:707: "unsigned app/partition data will
+# be built. They must be signed manually using espsecure.py").
 
 CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n
 
 
-# РАЗМЕР
+# SIZE
 
-# Партиция под загрузчик кончается на 0x8000: смещение таблицы разделов зашито в предсобранных
-# библиотеках ядра (framework-arduinoespressif32-esp32s3-libs\qio_opi\include\sdkconfig.h:474 —
-# CONFIG_PARTITION_TABLE_OFFSET 0x8000), поэтому сдвинуть её, не пересобирая ядро, нельзя.
+# The bootloader partition ends at 0x8000: the offset of the partition table is baked into the
+# prebuilt core libraries (framework-arduinoespressif32-esp32s3-libs\qio_opi\include\sdkconfig.h:474
+# - CONFIG_PARTITION_TABLE_OFFSET 0x8000), so it cannot be moved without rebuilding the core.
 #
-# Настоящий лимит файла — 28672 Б, а не 32768: рантайм считает размер как
-# ALIGN_UP(end,4096) + sizeof(ets_secure_boot_signature_t), а сектор подписи равен 4096 Б
-# (esp_image_format.c:1015-1033 и статический ассерт в esp_rom/esp32s3/rom/secure_boot.h:83).
-# check_sizes.py про сектор подписи не знает и пропускает файл в 32768 Б, который на плате
-# зацикливается с «Image length 36864 doesn't fit in partition length 32768».
+# The real ceiling for the file is 28672 B, not 32768: the runtime computes the size as
+# ALIGN_UP(end,4096) + sizeof(ets_secure_boot_signature_t), and the signature sector is 4096 B
+# (esp_image_format.c:1015-1033 and the static assert in esp_rom/esp32s3/rom/secure_boot.h:83).
+# check_sizes.py knows nothing about the signature sector and lets a 32768 B file through, which
+# then loops on the board with "Image length 36864 doesn't fit in partition length 32768".
 #
-# Измеренная лестница по уровню лога (содержимое, без padding): INFO 36921 -> WARN 32221 ->
-# ERROR 31341 -> NONE 23237. WARN и ERROR дают файл 32768 Б, который не грузится; NONE даёт 24576 Б
-# и запас 4 КиБ. Других крупных резервов нет: самый большой символ загрузчика —
-# esp_secure_boot_verify_sbv2_signature_block (1011 Б), остальное по 200–600 Б.
+# The measured ladder by log level (content, without padding): INFO 36921 -> WARN 32221 ->
+# ERROR 31341 -> NONE 23237. WARN and ERROR produce a 32768 B file that does not boot; NONE gives
+# 24576 B and a 4 KiB margin. There are no other large reserves: the bootloader's biggest symbol is
+# esp_secure_boot_verify_sbv2_signature_block (1011 B), the rest are 200-600 B each.
 #
-# То есть загрузчик остаётся без собственных логов. Включать Secure Boot поэтому будем не по его
-# сообщениям, а по espefuse summary и поведению платы (порядок шагов — в журнале проекта, ступень 6).
-# Для сравнения: загрузчик ядра держит CONFIG_BOOTLOADER_LOG_LEVEL = 1, то есть ERROR
-# (в IDF 5.5 FATAL из esp_log_level_t убрали), и он меньше, потому что Secure Boot в нём нет.
+# So the bootloader stays without its own logs. Enabling Secure Boot is therefore judged not by its
+# messages but by espefuse summary and the board's behaviour (the order of the steps is in
+# the project journal, stage 6). For comparison: the core's bootloader holds CONFIG_BOOTLOADER_LOG_LEVEL
+# = 1, that is ERROR (IDF 5.5 removed FATAL from esp_log_level_t), and it is smaller because it has
+# no Secure Boot in it.
 
 CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
 
-# XMC-флешей на плате нет (в ядре этот пункт включён, и его код ест место).
+# The board has no XMC flash (the core has this option on, and its code eats space).
 CONFIG_BOOTLOADER_FLASH_XMC_SUPPORT=n
 
 
-# ЧТО ЗАГРУЗЧИК ЖЖЁТ САМ ПРИ ПЕРВОМ ВКЛЮЧЕНИИ (esp32s3/secure_boot_secure_features.c) — и почему
-# эти пункты оставлены как есть:
+# WHAT THE BOOTLOADER BURNS ITSELF ON THE FIRST ENABLE (esp32s3/secure_boot_secure_features.c) - and
+# why these options are left as they are:
 #
-# DIS_USB_JTAG + HARD_DIS_JTAG + SOFT_DIS_JTAG пишутся, пока не задан
-# CONFIG_SECURE_BOOT_ALLOW_JTAG. Снимать ALLOW_JTAG не будем: JTAG читает память, а весь смысл
-# сожжённого HMAC_UP-ключа в том, чтобы его нельзя было считать. Что именно отключает
-# DIS_USB_JTAG, в таблице eFuse сказано так: «disable function of usb switch to jtag in module of
-# usb device» — это мост OTG->JTAG, а не USB-устройство; HID-транспорт ключа живёт на
-# USB-устройстве. Проверено не было, поэтому перед SECURE_BOOT_EN этот бит поджигается отдельно
-# и HID перечисляется заново (журнал проекта, план ступени 6).
+# DIS_USB_JTAG + HARD_DIS_JTAG + SOFT_DIS_JTAG are written unless CONFIG_SECURE_BOOT_ALLOW_JTAG is
+# set. ALLOW_JTAG will not be dropped: JTAG reads memory, and the whole point of the burned HMAC_UP
+# key is that it cannot be read out. What DIS_USB_JTAG disables exactly is put this way in the eFuse
+# table: "disable function of usb switch to jtag in module of usb device" - that is the OTG->JTAG
+# bridge, not the USB device; the key's HID transport lives on the USB device. It was not verified,
+# which is why this bit is burned separately before SECURE_BOOT_EN and HID is re-enumerated
+# (the project journal, plan of stage 6).
 #
-# CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE и CONFIG_SECURE_DISABLE_ROM_DL_MODE намеренно НЕ
-# выставлены: с любым из них плата перестаёт перепрошиваться по UART, а стенд именно так и
-# перепрошивается. Загрузчик напечатает «UART ROM Download mode kept enabled - SECURITY
-# COMPROMISED» — для отладочной платы это осознанный выбор, для серии пункт пересматривается.
+# CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE and CONFIG_SECURE_DISABLE_ROM_DL_MODE are deliberately NOT
+# set: with either of them the board stops being re-flashable over UART, and that is exactly how the
+# bench re-flashes it. The bootloader will print "UART ROM Download mode kept enabled - SECURITY
+# COMPROMISED" - for a development board that is a deliberate choice; for a production run the point
+# is revisited.
 #
-# CONFIG_SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS не выставлен: вместе с SECURE_BOOT_EN загрузчик сожжёт
-# WR_DIS_RD_DIS, и после этого новые блоки уже нельзя будет закрыть от чтения. Все секретные ключи
-# поэтому горят ДО включения Secure Boot — единственный такой ключ (BLOCK_KEY0) уже сожжён
-# 2026-11-19.
+# CONFIG_SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS is not set: together with SECURE_BOOT_EN the bootloader
+# would burn WR_DIS_RD_DIS, and after that new blocks can no longer be closed from reading. Every
+# secret key therefore has to be burned BEFORE Secure Boot is enabled - the only such key
+# (BLOCK_KEY0) was already burned 2026-11-19.

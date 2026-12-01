@@ -63,7 +63,7 @@ def main() -> int:
 
     # The suite is the run we wait for, so its output goes straight to this console: the touch
     # prompts are the only place a person at the board can see what the device is waiting for.
-    print(f">>> консоль платы пишется в {console_path}; тест идёт в WSL <<<", flush=True)
+    print(f">>> the board console goes to {console_path}; the test runs in WSL <<<", flush=True)
     result = subprocess.run(
         ["wsl", "-d", WSL_DISTRO, "bash", "-lc",
          f"cd '{wsl_path(PROJECT)}' && python3 {SUITE}{touch_flag}"],

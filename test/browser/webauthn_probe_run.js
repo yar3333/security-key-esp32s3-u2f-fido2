@@ -1,50 +1,50 @@
-// Драйвер стендовой страницы webauthn_probe.html: caps -> Register -> Assert, результат в stdout.
+// Driver for the bench page webauthn_probe.html: caps -> Register -> Assert, the result goes to stdout.
 //
-// Страница отдаётся с http://localhost:PORT, а не с 127.0.0.1: rpId выводится из origin, а IP-литерал
-// WebAuthn отвергает до всякого CTAP-трафика (журнал проекта). Сервер поднимается отдельно, он переживает
-// эту команду:
+// The page is served from http://localhost:PORT, not 127.0.0.1: the rpId is derived from the origin, and
+// WebAuthn rejects an IP literal before any CTAP traffic (the project journal). The server is started separately
+// and outlives this command:
 //   python -m http.server 8765 --directory .
 //
-// Касание площадки никуда не делось — окно присутствия системное, драйвер его не заменяет. Поэтому перед
-// create() пауза, а неудачу драйвер повторяет: окно живёт на стороне устройства и заканчивается раньше,
-// чем человек у стола успевает прочитать сообщение.
+// Touching the pad has not gone anywhere — the presence window belongs to the system and the driver does
+// not replace it. Hence the pause before create(), and why the driver repeats a failure: the window lives
+// on the device and closes before the person at the table can finish reading the message.
 //
-// Запуск: node test/browser/webauthn_probe_run.js
-// Переменные: PROBE_URL, PROBE_SETTLE_MS, PROBE_ATTEMPTS, PLAYWRIGHT_REQUIRE, CHROME_PATH,
+// Run: node test/browser/webauthn_probe_run.js
+// Variables: PROBE_URL, PROBE_SETTLE_MS, PROBE_ATTEMPTS, PLAYWRIGHT_REQUIRE, CHROME_PATH,
 //            CHROME_CHANNEL, PROBE_BROWSER (chromium | firefox | webkit), PROBE_CAPS_ONLY
 const playwright = require(process.env.PLAYWRIGHT_REQUIRE || 'playwright');
 
 const URL = process.env.PROBE_URL || 'http://localhost:8765/test/browser/webauthn_probe.html';
 const SETTLE_MS = Number(process.env.PROBE_SETTLE_MS || 20000);
 const ATTEMPTS = Number(process.env.PROBE_ATTEMPTS || 3);
-// Смысл этого переключателя — не охват браузеров ради охвата. Весь стенд до сих пор был Windows +
-// Chromium, то есть один клиент и одна платформа под ним (Windows WebAuthN). Другой браузер — это
-// другой ответ на вопрос «видит ли он ключ вообще», и он не зависит от того, что мы думаем про свой.
+// The point of this switch is not browser coverage for coverage's sake. The whole bench up to now was
+// Windows + Chromium, that is one client and one platform under it (Windows WebAuthN). Another browser is
+// another answer to "does it see this key at all", and that answer does not depend on what we think of ours.
 const BROWSER = process.env.PROBE_BROWSER || 'chromium';
-// Установленная сборка Chromium и сборка, которую ждёт конкретный playwright, совпадают не всегда;
-// когда нет — launch падает ещё до навигации, и путь к chrome.exe решает это без переустановки.
+// The installed Chromium build and the build a given playwright expects do not always match; when they
+// don't, launch fails before navigation, and a path to chrome.exe settles it without a reinstall.
 const LAUNCH = { headless: false };
 if (process.env.CHROME_PATH) LAUNCH.executablePath = process.env.CHROME_PATH;
 if (process.env.CHROME_CHANNEL) LAUNCH.channel = process.env.CHROME_CHANNEL;
-// Для Firefox этот путь — не косметика: playwright управляет им через собственный Juggler, которого
-// в установочном Firefox Mozilla нет, так что подставлять системную Mozilla нельзя. Помогает он
-// иначе: когда в кэше ms-playwright уже есть сборка на соседний номер, гонять её можно и без
-// переустановки браузера.
+// For Firefox this path is not cosmetic: playwright drives it through its own Juggler, which the installed
+// Mozilla Firefox does not have, so the system Mozilla cannot be substituted for it. It helps another way:
+// when the ms-playwright cache already holds a build for an adjacent revision, that one can be run without
+// reinstalling a browser.
 if (process.env.PROBE_EXECUTABLE_PATH) LAUNCH.executablePath = process.env.PROBE_EXECUTABLE_PATH;
-// Сколько ждать ответа на висящий вызов после первого таймаута. Страничный timeout = 60 с, но
-// браузер обязан ему последовать не мгновенно, а прогону нужно отличить «никто не тронул» от
-// «браузер до ключа не дошёл» — без метки времени эти два случая в логе выглядят одинаково.
+// How long to keep waiting on a hanging call after the first timeout. The page's timeout is 60 s, but the
+// browser is not obliged to follow it instantly, and the run has to tell "nobody touched anything" apart
+// from "the browser never got to the key" — without a timestamp these two look the same in the log.
 const PENDING_MS = Number(process.env.PROBE_PENDING_MS || 120000);
 function say(line) {
   console.log(new Date().toISOString().slice(11, 19) + '  ' + line);
 }
 
 async function waitResult(page, marker, before, timeoutMs) {
-  // Страница пишет в #out и успех, и имя ошибки — ждём ровно одну новую строку результата.
+  // The page writes both the success and the error name into #out — wait for exactly one new result line.
   await page.waitForFunction(
     ([m, n]) => {
       const tail = document.getElementById('out').textContent.slice(n);
-      return new RegExp(m + '\\(\\): (УСПЕХ|[A-Za-z]+Error|TimeoutError|DataError|AbortError)').test(tail);
+      return new RegExp(m + '\\(\\): (OK|[A-Za-z]+Error|TimeoutError|DataError|AbortError)').test(tail);
     },
     [marker, before],
     { timeout: timeoutMs, polling: 500 },
@@ -57,27 +57,27 @@ async function attempt(page, button, marker, timeoutMs, pendingMs) {
   try {
     await waitResult(page, marker, before, timeoutMs);
     const text = (await page.textContent('#out')).slice(before).trim();
-    return { ok: /УСПЕХ/.test(text), text };
+    return { ok: /OK/.test(text), text };
   } catch (e) {
-    // Вызов на странице никуда не делся: он висит до своего собственного timeout. Второй click()
-    // поверх него порождает параллельную пару create(), и что из неё возвращается — непонятно даже
-    // на этой странице (прогон Firefox 2026-11-20 дал AbortError следом за UnknownError, и по логу
-    // нельзя было сказать, доходил ли браузер до ключа). Поэтому здесь только ждём ещё, не трогая
-    // кнопку: окно присутствия на это не влияет, оно открывается заново на каждый запрос.
-    say(marker + ': за ' + timeoutMs + ' мс ответа нет, вызов всё ещё висит — ждём, не нажимая');
+    // The call on the page has not gone anywhere: it hangs until its own timeout. A second click() on top
+    // of it spawns a parallel pair of create(), and what comes back from that is unclear even on this page
+    // (the Firefox run of 2026-11-20 gave AbortError right after UnknownError, and the log could not say
+    // whether the browser had reached the key). So here we only wait some more, leaving the button alone:
+    // the presence window is unaffected by this, it opens again for every request.
+    say(marker + ': no answer in ' + timeoutMs + ' ms, the call is still hanging — waiting, not clicking');
     try {
       await waitResult(page, marker, before, pendingMs);
       const text = (await page.textContent('#out')).slice(before).trim();
-      return { ok: /УСПЕХ/.test(text), text };
+      return { ok: /OK/.test(text), text };
     } catch (e2) {
-      return { ok: false, text: marker + '(): нет результата за ' + (timeoutMs + pendingMs) + ' мс' };
+      return { ok: false, text: marker + '(): no result within ' + (timeoutMs + pendingMs) + ' ms' };
     }
   }
 }
 
 async function untilSuccess(page, button, marker) {
   for (let i = 1; i <= ATTEMPTS; i++) {
-    say('--- ' + marker + '(): попытка ' + i + '/' + ATTEMPTS + ' ---');
+    say('--- ' + marker + '(): attempt ' + i + '/' + ATTEMPTS + ' ---');
     const r = await attempt(page, button, marker, 70000, PENDING_MS);
     say(r.text);
     if (r.ok) return true;
@@ -88,7 +88,7 @@ async function untilSuccess(page, button, marker) {
 (async () => {
   const engine = playwright[BROWSER];
   if (!engine) {
-    console.log('ПРОГОН УПАЛ: PROBE_BROWSER=' + BROWSER + ', playwright знает '
+    console.log('RUN FAILED: PROBE_BROWSER=' + BROWSER + ', playwright knows '
         + ['chromium', 'firefox', 'webkit'].filter((b) => playwright[b]).join(', '));
     process.exit(1);
   }
@@ -100,32 +100,32 @@ async function untilSuccess(page, button, marker) {
   await page.goto(URL, { waitUntil: 'load' });
   await page.click('#caps');
   await page.waitForTimeout(2000);
-  console.log('=== возможности (' + BROWSER + ') ===');
+  console.log('=== capabilities (' + BROWSER + ') ===');
   console.log((await page.textContent('#out')).trim());
-  // Возможности ничего не спрашивают у ключа — это ответ браузера про себя. Отдельный режим они
-  // заслуживают потому, что «дошёл ли этот браузер до устройства» cheaper проверить сначала тем,
-  // что не требует пальца: если PublicKeyCredential нет, касаться смысла нет.
+  // The capabilities block asks the key nothing — it is the browser's answer about itself. It earns a
+  // separate mode because "did this browser reach the device at all" is cheaper to check first with
+  // something that needs no finger: if PublicKeyCredential is missing, touching anything is pointless.
   if (process.env.PROBE_CAPS_ONLY) {
-    console.log('=== PROBE_CAPS_ONLY: на этом останавливаемся ===');
+    console.log('=== PROBE_CAPS_ONLY: stopping here ===');
     await browser.close();
     return;
   }
-  console.log('=== браузер жив, касайся площадки: пауза ' + SETTLE_MS / 1000 + ' с до create() ===');
+  console.log('=== browser is alive, touch the pad: pause of ' + SETTLE_MS / 1000 + ' s before create() ===');
   await page.waitForTimeout(SETTLE_MS);
 
-  // Без 'direct' платформа снимает аттестацию и обнуляет AAGUID, и тогда прогон ничего не говорит
-  // про x5c (журнал проекта).
+  // Without 'direct' the platform strips the attestation and zeroes the AAGUID, and then the run says
+  // nothing about x5c (the project journal).
   await page.check('#direct');
   if (await untilSuccess(page, '#create', 'create')) {
     await untilSuccess(page, '#get', 'get');
   } else {
-    console.log('get() не запускается: регистра не было');
+    console.log('get() is not started: there was no registration');
   }
 
-  console.log('=== весь #out ===');
+  console.log('=== the whole #out ===');
   console.log((await page.textContent('#out')).trim());
   await browser.close();
 })().catch((e) => {
-  console.log('ПРОГОН УПАЛ: ' + (e && e.stack ? e.stack : e));
+  console.log('RUN FAILED: ' + (e && e.stack ? e.stack : e));
   process.exit(1);
 });
