@@ -26,7 +26,7 @@ Run inside WSL as root, with the device handed over from Windows first:
 
     "C:\\Program Files\\usbipd-win\\usbipd.exe" wsl attach --busid <BUSID>
     wsl -d Ubuntu-24.04 -u root -- python3 \
-        /mnt/c/MyDocs/Arduino/projects/security_key-esp/test/usb/u2f_transport_test.py
+        /mnt/c/MyDocs/Arduino/projects/security-key-esp/test/usb/u2f_transport_test.py
 
 Flash before attaching: while the device is attached to WSL there is no COM port on Windows.
 

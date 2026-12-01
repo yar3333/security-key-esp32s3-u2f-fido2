@@ -19,3 +19,5 @@ bootloader/build/
 
 # Generated sdkconfig: the source of truth is bootloader/sdkconfig.defaults.
 bootloader/sdkconfig
+
+_archive/
